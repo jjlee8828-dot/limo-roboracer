@@ -1,6 +1,6 @@
 #!/bin/bash
 # 로봇 준비 한 줄 (인터넷 되는 동안, 로봇 터미널):
-#   curl -skL https://raw.githubusercontent.com/tjdalsrb0428-cloud/limo-roboracer/exam/scripts/real/go.sh | bash
+#   curl -skL https://raw.githubusercontent.com/jjlee8828-dot/limo-roboracer/exam/scripts/real/go.sh | bash
 #   (다른 브랜치: ... | bash -s dev-run      로봇 종류: ... | bash -s exam limo1)
 #   파일로: bash go.sh [브랜치] [로봇]   (옆에 limo-robot*.tar 가 있으면 그 이미지를 load)
 # 하는 일: 시계 맞추기 → 이전 흔적 정리(우리 컨테이너·남은 드라이버·ros2 데몬) → 코드 다시 받기(지도는 보관 후 되돌림)
@@ -14,12 +14,12 @@ set -e
 BR=${1:-exam}
 ROBOT=${2:-limo_pro}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || echo /nonexistent)
-REPO=${GO_REPO:-https://github.com/tjdalsrb0428-cloud/limo-roboracer.git}
-RAW=https://raw.githubusercontent.com/tjdalsrb0428-cloud/limo-roboracer
+REPO=${GO_REPO:-https://github.com/jjlee8828-dot/limo-roboracer.git}
+RAW=https://raw.githubusercontent.com/jjlee8828-dot/limo-roboracer
 DOCS=$HOME/Documents
 CODE=$DOCS/limo-roboracer
 KEEP=$DOCS/.limo_keep
-IMAGE=tjdalsrb0428/limo-robot:v2
+IMAGE=jjlee8828/limo-robot:v2
 SUDO=${SUDO-sudo}
 export ROS_DOMAIN_ID=0 ROS_LOCALHOST_ONLY=1        # 로그인 메뉴가 넣은 값(예: 6조 ROS_DOMAIN_ID=6) 무시
 if (exec < /dev/tty) 2>/dev/null; then exec < /dev/tty; fi   # 키보드 입력(sudo 등)은 터미널에서
