@@ -1351,7 +1351,8 @@ def main():
     ap.add_argument('--go', action='store_true', help='대기 없이 바로 출발(테스트용)')
     ap.add_argument('--enter', action='store_true', help='엔터로 출발(exam.py 통합 실행용)')
     ap.add_argument('--odom', action='store_true', help='(호환용) --init 없으면 항상 odom 모드')
-    ap.add_argument('--slow', action='store_true', help='좁은 곳 감속 켬(예전 기본 동작)')
+    ap.add_argument('--slow', action='store_true', help='좁은 곳 감속 켬(예전 기본 동작. --robot 실차는 기본 켬)')
+    ap.add_argument('--no-slow', action='store_true', help='실차: 좁은 곳 감속 끔')
     ap.add_argument('--robot', default=None, help='실차 모드: limo1 | limo_pro (프로파일). 위치는 localizer.py의 TF map→odom')
     ap.add_argument('--calib', default=None, help='로봇별 보정 yaml')
     ap.add_argument('--steer', type=float, default=0.0, help='실차: 조향 배율 직접 지정(보정 파일 steer_scale 대신, 작을수록 더 꺾음)')
@@ -1368,7 +1369,7 @@ def main():
                     help='local planner 끔: 레이스라인만 추종(장애물 회피 없음, Q1 장애물 없는 맵 전용)')
     a = ap.parse_args()
     global NO_SLOW
-    NO_SLOW = not a.slow
+    NO_SLOW = a.no_slow or not (a.slow or a.robot)
     stem = os.path.splitext(a.map)[0]
     if a.line is None:
         a.line = stem + '_raceline.csv'
@@ -1380,7 +1381,7 @@ def main():
     if a.clear:
         C_SOFT = a.clear
     elif a.robot:
-        C_SOFT = 0.22                                   # 실차 기본(레이스라인 clear 0.22 와 같게)
+        C_SOFT = 0.30                                   # 실차 기본(레이스라인 clear 0.30 과 같게)
     global A_LAT
     if a.alat:
         A_LAT = a.alat
