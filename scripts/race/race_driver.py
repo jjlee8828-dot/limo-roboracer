@@ -97,7 +97,7 @@ W_SIDE = 30.0
 OBS_RANGE = 5.5
 WALL_TOL = 0.22         # 정적맵 벽에서 이 이상 떨어진 스캔점 = 장애물
 OBS_MEM = 3.0
-LEARN = True            # 실차: 주행 중 조향 자동 보정(robot_profile.SteerLearner), --no-learn 으로 끔
+LEARN = False           # 실차: 주행 중 조향 자동 보정(robot_profile.SteerLearner), --learn 으로 켬
 ALIGN = True            # 출발 전 레이스라인을 차 위치·방향에 맞춤(출발 위치 아무 곳), --no-align 으로 끔
 MANUAL_MODES = (3,)     # 실차 /limo_status control_mode 중 조종기 모드(SWB 가운데) 값 = E-stop.
                         # 실측: 0 대기, 1 코드 명령 중, 3 조종기(11-18·12-02). 바뀔 때마다 로그로 남김
@@ -1361,7 +1361,8 @@ def main():
     ap.add_argument('--alat', type=float, default=None, help='커브 감속 횡가속 한계(기본 2.2, 1.2 = 급커브 감속)')
     ap.add_argument('--lite', action='store_true', help='계산 줄이기(Jetson Nano): 정거장 12개, 횡후보 0.12 m, 능선 3')
     ap.add_argument('--no-lite', action='store_true', help='실차 프로파일이 lite 를 기본으로 켜도(planner.lite) 끈다')
-    ap.add_argument('--no-learn', action='store_true', help='실차: 주행 중 조향 자동 보정 끄기(보정 파일 값 고정)')
+    ap.add_argument('--learn', action='store_true', help='실차: 주행 중 조향 자동 보정 켜기(기본 끔 = 보정 파일 값 고정)')
+    ap.add_argument('--no-learn', action='store_true', help='실차: 조향 자동 보정 끄기(지금은 기본값)')
     ap.add_argument('--no-align', action='store_true', help='출발 전 레이스라인을 차 위치·방향에 맞추지 않음')
     ap.add_argument('--global-only', action='store_true',
                     help='local planner 끔: 레이스라인만 추종(장애물 회피 없음, Q1 장애물 없는 맵 전용)')
@@ -1383,7 +1384,7 @@ def main():
     global A_LAT
     if a.alat:
         A_LAT = a.alat
-    LEARN = not a.no_learn
+    LEARN = a.learn and not a.no_learn
     ALIGN = not a.no_align
     if a.vmax is not None:
         V_MAX = a.vmax
