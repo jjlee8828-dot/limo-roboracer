@@ -120,7 +120,7 @@ PERSIST_R = 0.06        # 가는 물체: 이웃이 적어도 직전 스캔 같�
 def set_body(prof):
     """실차 프로파일(차 길이·폭 + 범퍼)로 차체 원 모델과 기준 거리를 다시 계산한다.
     차체 = base_link 기준 x ∈ [-L/2, L/2 + 범퍼앞], 반폭 W/2 + 범퍼옆 → 진행방향 원 5개로 덮는다.
-    기준 거리: C_HARD = 반경 +0.0525(겉면 여유 약 5 cm, 2026-12-15 3 cm 에서 올림), C_TIGHT +0.0095(빠듯한 곳 약 1 cm), C_START -0.0125."""
+    기준 거리: C_HARD = 반경 +0.0325(겉면 여유 약 3 cm. 5 cm 로 올렸다가 실차 연습 중 되돌림), C_TIGHT +0.0095(빠듯한 곳 약 1 cm), C_START -0.0125."""
     global BODY_OFF, C_HARD, C_TIGHT, C_START, BODY_FRONT, BODY_REAR
     v = prof['vehicle']
     L, W = float(v['length']), float(v['width'])
@@ -131,7 +131,7 @@ def set_body(prof):
     s = (xf - xr) / n
     r = math.hypot(hw, s / 2)
     BODY_OFF = tuple(float(round(xr + s / 2 + s * i, 4)) for i in range(n))
-    C_HARD = round(r + 0.0525, 4)
+    C_HARD = round(r + 0.0325, 4)
     C_TIGHT = round(r + 0.0095, 4)
     C_START = round(r - 0.0125, 4)
     BODY_FRONT = xf + 0.04
