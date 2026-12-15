@@ -97,11 +97,6 @@ W_SIDE = 30.0
 OBS_RANGE = 5.5
 WALL_TOL = 0.22         # 정적맵 벽에서 이 이상 떨어진 스캔점 = 장애물
 OBS_MEM = 3.0
-# 옵션(기본 끔 = 기존 동작 그대로)
-FAST = False            # fast:=true / --fast: 못 쓰는 경로(횡이동 한도 밖)의 여유 계산을 건너뜀. 고르는 경로는 같고 계산만 빠름
-SIGHT = False           # sight:=true / --sight: 앞이 벽에 가려 안 보이는 곳에서 미리 감속(커브 직후 장애물 대비)
-SIGHT_MAX = 4.0         # 시야 계산 최대 거리(m)
-SIGHT_D0, SIGHT_T, SIGHT_VMIN = 0.7, 0.9, 0.5   # 속도 상한 = (시야 - D0) / T, 최저 VMIN → 시야 1.6 m 이상이면 1.0 m/s
 LEARN = False           # 실차: 주행 중 조향 자동 보정(robot_profile.SteerLearner), --learn 으로 켬
 ALIGN = True            # 출발 전 레이스라인을 차 위치·방향에 맞춤(출발 위치 아무 곳), --no-align 으로 끔
 MANUAL_MODES = (3,)     # 실차 /limo_status control_mode 중 조종기 모드(SWB 가운데) 값 = E-stop.
@@ -743,18 +738,15 @@ class Race(Node):
             dO = OFFk[k][None, :] - OFFk[k - 1][:, None]           # (from, to)
             A = nodes[k - 1]
             B = nodes[k]
-            if FAST:
-                tot, ok = self.edges_fast(A, B, dO, OFFk[k], costs[-1], side_pen[k], c_hard, lam3, INF)
-            else:
-                seg = A[:, None, None, :] * (1 - lam3)[None, None, :, None] + B[None, :, None, :] * lam3[None, None, :, None]
-                hd = np.arctan2(B[None, :, 1] - A[:, None, 1], B[None, :, 0] - A[:, None, 0])
-                cs, cd = self.body_clear(seg, np.broadcast_to(hd[:, :, None], seg.shape[:3]))
-                ok = (np.minimum(cs, cd).min(2) >= c_hard) & (np.abs(dO) <= DO_MAX + 1e-9)
-                # 좁은 곳(차체 여유 < 0.25)에서의 횡이동은 크게 벌점 -> 틈 앞에서 미리 정렬 후 직진 진입
-                cme = np.minimum(cs, cd).min(2)
-                f_t = np.clip((0.25 - cme) / 0.08, 0, 1)
-                tot = (costs[-1][:, None] + (W_DO + W_DO_TIGHT * f_t) * dO ** 2 + self.penalty(cs, cd).mean(2)
-                       + (W_DEV * OFFk[k] ** 2 + side_pen[k])[None, :])
+            seg = A[:, None, None, :] * (1 - lam3)[None, None, :, None] + B[None, :, None, :] * lam3[None, None, :, None]
+            hd = np.arctan2(B[None, :, 1] - A[:, None, 1], B[None, :, 0] - A[:, None, 0])
+            cs, cd = self.body_clear(seg, np.broadcast_to(hd[:, :, None], seg.shape[:3]))
+            ok = (np.minimum(cs, cd).min(2) >= c_hard) & (np.abs(dO) <= DO_MAX + 1e-9)
+            # 좁은 곳(차체 여유 < 0.25)에서의 횡이동은 크게 벌점 -> 틈 앞에서 미리 정렬 후 직진 진입
+            cme = np.minimum(cs, cd).min(2)
+            f_t = np.clip((0.25 - cme) / 0.08, 0, 1)
+            tot = (costs[-1][:, None] + (W_DO + W_DO_TIGHT * f_t) * dO ** 2 + self.penalty(cs, cd).mean(2)
+                   + (W_DEV * OFFk[k] ** 2 + side_pen[k])[None, :])
             if not np.isnan(prev_at[k]):
                 tot = tot + (W_HYST * (OFFk[k] - prev_at[k]) ** 2)[None, :]
             tot[~ok] = INF
@@ -772,42 +764,6 @@ class Race(Node):
             seq.append(j)
         seq = seq[::-1]
         return kk, OFFk[np.arange(kk + 1), seq], nodes[np.arange(kk + 1), seq], ist
-
-    def edges_fast(self, A, B, dO, Ok, cost, pen, c_hard, lam3, INF):
-        """lattice 한 정거장의 비용표(FAST). 횡이동 한도 안의 쌍만 여유 계산 → 값은 전부 계산할 때와 같다"""
-        ia, ib = np.nonzero(np.abs(dO) <= DO_MAX + 1e-9)
-        Pa, Pb = A[ia], B[ib]
-        seg = Pa[:, None, :] * (1 - lam3)[None, :, None] + Pb[:, None, :] * lam3[None, :, None]
-        hd = np.arctan2(Pb[:, 1] - Pa[:, 1], Pb[:, 0] - Pa[:, 0])
-        cs, cd = self.body_clear(seg, np.broadcast_to(hd[:, None], seg.shape[:2]))
-        cme = np.minimum(cs, cd).min(1)
-        f_t = np.clip((0.25 - cme) / 0.08, 0, 1)
-        tot = np.full(dO.shape, INF)
-        tot[ia, ib] = (cost[ia] + (W_DO + W_DO_TIGHT * f_t) * dO[ia, ib] ** 2 + self.penalty(cs, cd).mean(1)
-                       + (W_DEV * Ok ** 2 + pen)[ib])
-        ok = np.zeros(dO.shape, bool)
-        ok[ia, ib] = cme >= c_hard
-        return tot, ok
-
-    def sight_limit(self, P):
-        """경로 점마다 시야 기준 속도 상한(SIGHT). 시야 = 레이스라인 위에서 앞 레이스라인이 지도 벽에 안 가리고 보이는 거리.
-        지도로 한 번만 계산(레이스라인이 바뀔 때) → 주행 중 값이 흔들리지 않는다"""
-        if getattr(self, '_sight_R', None) is not self.R:
-            R, st = self.R, 2
-            M = min(int(SIGHT_MAX / self.ds / st), self.n // (2 * st))
-            lam = np.linspace(0, 1, 41)
-            S = np.empty(len(range(0, self.n, st)))
-            for a, i in enumerate(range(0, self.n, st)):
-                J = (i + st * np.arange(1, M + 1)) % self.n
-                Q = R[i] + (R[J] - R[i])[:, None, :] * lam[None, :, None]
-                bl = np.where(self.m.clear(Q.reshape(-1, 2)).reshape(M, -1).min(1) < 0.05)[0]
-                S[a] = (bl[0] if len(bl) else M) * st * self.ds
-            self._sight_v = np.clip((np.repeat(S, st)[:self.n] - SIGHT_D0) / SIGHT_T, SIGHT_VMIN, None)
-            self._sight_tree = cKDTree(R)
-            self._sight_R = R
-            print(f'[시야 감속] 최소 시야 {S.min():.1f} m, 감속 구간 {100 * (self._sight_v < V_MAX).mean():.0f}% '
-                  f'(최저 {min(V_MAX, self._sight_v.min()):.2f} m/s)', flush=True)
-        return self._sight_v[self._sight_tree.query(P)[1]]
 
     def plan_step(self):
         t0 = time.perf_counter()
@@ -889,8 +845,6 @@ class Race(Node):
         vlim = np.full(len(P), V_MAX)
         tight = np.minimum(np.clip((cs - c_hard) / (0.28 - c_hard), 0, 1),
                            np.clip((cd - c_hard) / (0.40 - c_hard), 0, 1))
-        if SIGHT:
-            vlim = np.minimum(vlim, self.sight_limit(P))
         if not NO_SLOW:
             vlim = np.minimum(vlim, V_MIN_CLR + (V_MAX - V_MIN_CLR) * tight)
         if tight_mode:
@@ -1409,8 +1363,6 @@ def main():
     ap.add_argument('--no-lite', action='store_true', help='실차 프로파일이 lite 를 기본으로 켜도(planner.lite) 끈다')
     ap.add_argument('--learn', action='store_true', help='실차: 주행 중 조향 자동 보정 켜기(기본 끔 = 보정 파일 값 고정)')
     ap.add_argument('--no-learn', action='store_true', help='실차: 조향 자동 보정 끄기(지금은 기본값)')
-    ap.add_argument('--fast', action='store_true', help='못 쓰는 경로 계산 건너뛰기(같은 경로, 계산만 빠름. 기본 끔)')
-    ap.add_argument('--sight', action='store_true', help='앞이 가려진 커브에서 미리 감속(기본 끔)')
     ap.add_argument('--no-align', action='store_true', help='출발 전 레이스라인을 차 위치·방향에 맞추지 않음')
     ap.add_argument('--global-only', action='store_true',
                     help='local planner 끔: 레이스라인만 추종(장애물 회피 없음, Q1 장애물 없는 맵 전용)')
@@ -1434,8 +1386,6 @@ def main():
         A_LAT = a.alat
     LEARN = a.learn and not a.no_learn
     ALIGN = not a.no_align
-    global FAST, SIGHT
-    FAST, SIGHT = a.fast, a.sight
     if a.vmax is not None:
         V_MAX = a.vmax
     if a.robot:
